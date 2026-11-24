@@ -14,6 +14,23 @@ const MAX_COPY = 3000
 // 제목·아티스트가 같은 곡인지 (띄어쓰기·대소문자 무시)
 const sameKey = (s) => `${String(s.title || '').toLowerCase().replace(/\s+/g, '')}|${String(s.artist || '').toLowerCase().replace(/\s+/g, '')}`
 
+// 같은 곡(제목·아티스트가 같은 곡)이 여러 공간에 있으면 공용 목록에는 한 번만 보인다.
+// 정보가 더 많이 채워진 곡을 남긴다 (순서는 그대로)
+const filled = (s) => SHARED_FIELDS.reduce((n, f) => {
+  const v = s[f]
+  return n + (Array.isArray(v) ? (v.length ? 1 : 0) : (v ? 1 : 0))
+}, 0)
+function uniqueSongs(rows) {
+  const best = new Map()
+  for (const s of rows) {
+    const k = sameKey(s)
+    const cur = best.get(k)
+    if (!cur || filled(s) > filled(cur)) best.set(k, s)
+  }
+  const keep = new Set([...best.values()])
+  return rows.filter((s) => keep.has(s))
+}
+
 // 공용으로 연 팀들과 개인 공간들 → 곡을 찾는 조건
 async function librarySources() {
   const [teams, people] = await Promise.all([
@@ -33,8 +50,8 @@ exports.list = async (req, res) => {
     const { teams, people, filter } = await librarySources()
     const ownPersonal = people.some((u) => String(u._id) === String(req.user._id))
     if (!filter) return res.json({ teams: [], personal: false, ownPersonal, songs: [] })
-    const songs = await Song.find(filter, SHARED_FIELDS.join(' ')).sort({ title: 1 }).lean()
-    res.json({ teams, personal: people.length > 0, ownPersonal, songs })
+    const rows = await Song.find(filter, SHARED_FIELDS.join(' ')).sort({ title: 1 }).lean()
+    res.json({ teams, personal: people.length > 0, ownPersonal, songs: uniqueSongs(rows) })
   } catch (err) {
     res.status(500).json({ message: err.message })
   }
