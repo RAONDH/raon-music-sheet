@@ -83,6 +83,8 @@ export default function PublicSetlistView() {
   // 공유 비밀번호가 걸린 콘티: 한 번 맞히면 이 탭이 열려 있는 동안 기억한다
   const pinKey = `sharePin_${token}`
   const [pin,      setPin]      = useState(() => { try { return sessionStorage.getItem(pinKey) || '' } catch { return '' } })
+  const pinRef = useRef(pin)
+  useEffect(() => { pinRef.current = pin }, [pin])
   const [needPin,  setNeedPin]  = useState(false)
   // 잠긴 링크(팀원 전용): 팀원 계정으로 로그인해야 열린다. 로그인하면 비밀번호도 필요 없다
   const { token: authToken, user: authUser, logout } = useAuth()
@@ -166,7 +168,7 @@ export default function PublicSetlistView() {
     let alive = true
     const poll = async () => {
       try {
-        const data = await getPublicCurrentSong(token)
+        const data = await getPublicCurrentSong(token, pinRef.current)
         if (!alive) return
         const prev = liveRef.current
         if (data.seq < prev.seq) return // 늦게 도착한 옛 응답

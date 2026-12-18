@@ -45,8 +45,9 @@ export function getPublicSetlist(token, pin) {
 }
 
 // 실시간 진행 상태. 로그인한 팀원이면 로그인 정보를 함께 보내 진행 권한을 받아 온다
-export function getPublicCurrentSong(token) {
-  return apiFetch(`/setlists/public/${token}/current`)
+// 공유 비밀번호가 걸린 링크는 비밀번호도 보내야 인도자 신호를 받는다
+export function getPublicCurrentSong(token, pin) {
+  return apiFetch(`/setlists/public/${token}/current`, { headers: pinHeader(pin) })
 }
 
 // 진행자만 성공한다 (공유 링크만으로는 403)

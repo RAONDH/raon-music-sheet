@@ -139,6 +139,17 @@ async function main() {
       const v = await call('GET', `/setlists/public/${shareToken}/current`)
       eq([v.data.index, v.data.page], [1, 2])
     })
+    await check('신호: 비밀번호 걸린 링크는 비밀번호 없이 신호 문구를 못 봄', async () => {
+      await call('PUT', `/setlists/public/${shareToken}/cue`, { text: '비밀 신호' }, leader)
+      eq((await call('PUT', `/setlists/${setlistId}/share-pin`, { pin: '482193' }, leader)).status, 200, '비밀번호 걸기')
+      const anon = await call('GET', `/setlists/public/${shareToken}/current`)
+      eq(anon.data.cue, null, '비밀번호 없는 사람의 신호')
+      eq(anon.data.index, 1, '곡 위치는 그대로 보임')
+      const res = await fetch(`${base}/setlists/public/${shareToken}/current`, { headers: { 'x-share-pin': '482193' } })
+      eq((await res.json()).cue?.text, '비밀 신호', '비밀번호 맞는 사람의 신호')
+      eq((await call('GET', `/setlists/public/${shareToken}/current`, undefined, leader)).data.cue?.text, '비밀 신호', '팀원(로그인)의 신호')
+      await call('PUT', `/setlists/${setlistId}/share-pin`, { pin: '' }, leader)
+    })
     await check('신호: 진행을 끝내면 더 못 보냄(409)', async () => {
       eq((await call('POST', `/setlists/${setlistId}/live/release`, undefined, leader)).status, 200)
       eq((await call('PUT', `/setlists/public/${shareToken}/cue`, { text: '후렴 한 번 더' }, leader)).status, 409)

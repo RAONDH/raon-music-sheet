@@ -450,7 +450,10 @@ exports.getPublicCurrentSong = async (req, res) => {
     if (!setlist) return res.status(404).json({ message: '유효하지 않은 링크입니다' })
     const user = await optionalUser(req)
     const member = user ? !!(await Setlist.exists({ _id: setlist._id, ...(await accessFilter(user)) })) : false
-    res.json(await liveView(setlist, member ? user : null, { member }))
+    const view = await liveView(setlist, member ? user : null, { member })
+    // 인도자 신호는 직접 적은 글일 수 있으므로, 이 링크를 열 수 있는 사람(팀원·공유 비밀번호·열린 링크)에게만 준다
+    if (view.cue && (await checkShareAccess(setlist, req)) !== 'ok') view.cue = null
+    res.json(view)
   } catch (err) {
     res.status(500).json({ message: err.message })
   }
