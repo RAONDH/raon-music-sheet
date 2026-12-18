@@ -14,11 +14,13 @@ const {
   getPublicSetlist,
   getPublicCurrentSong,
   setPublicCurrentSong,
+  setPublicCue,
   duplicateSetlist,
   updateSongSettings,
   setSharePin,
   setShareAccess,
   setCurrentSong,
+  setCue,
   updateItems,
   getTemplates,
   createTemplate,
@@ -38,6 +40,7 @@ const {
 router.get('/public/:token', getPublicSetlist)
 router.get('/public/:token/current', getPublicCurrentSong)
 router.put('/public/:token/current', setPublicCurrentSong) // 로그인한 인도자만 (서버에서 확인)
+router.put('/public/:token/cue', setPublicCue) // 진행 중인 인도자만 (서버에서 확인)
 
 // Protected routes
 router.get('/templates', protect, getTemplates)
@@ -55,6 +58,7 @@ router.put('/:id/share-pin', protect, setSharePin)
 router.put('/:id/share-access', protect, setShareAccess)
 router.get('/:id/live', protect, getLive)
 router.put('/:id/current', protect, setCurrentSong)
+router.put('/:id/cue', protect, setCue)
 router.post('/:id/live/release', protect, releaseLive)
 router.post('/:id/confirm', protect, confirmSetlist)
 router.post('/:id/unconfirm', protect, unconfirmSetlist)

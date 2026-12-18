@@ -1,0 +1,11 @@
+{
+  "name": "raon-music-sheet-tests",
+  "private": true,
+  "description": "기존 기능 지키는 자동 점검. 실제 DB는 건드리지 않고 메모리 DB로 돈다",
+  "scripts": {
+    "test": "node run.cjs"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^10.1.4"
+  }
+}

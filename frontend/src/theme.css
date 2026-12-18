@@ -391,6 +391,17 @@ input::placeholder, textarea::placeholder { color: var(--ink-3); }
 .live-bar.is-dark .live-modes button { color: #cbd5e1; }
 .live-present { font-size: 12px; padding: 6px 12px; min-height: 34px; }
 .live-hint { font-size: 11px; color: var(--ink-3); }
+/* 인도자 신호: 진행자가 보내는 버튼 줄과 팀원 화면 위에 뜨는 띠 */
+.cue-bar { flex-basis: 100%; display: flex; gap: 6px; overflow-x: auto; align-items: center; padding-top: 2px; -webkit-overflow-scrolling: touch; }
+.cue-bar-label { font-size: 12px; font-weight: 700; white-space: nowrap; opacity: 0.8; }
+.cue-bar button { flex-shrink: 0; font-size: 13px; padding: 6px 12px; min-height: 34px; border-radius: 999px; background: var(--surface); color: inherit; border: 1px solid var(--line); white-space: nowrap; }
+.live-bar.is-dark .cue-bar button { background: #1c211e; border-color: #3a3f3c; color: #e5e7eb; }
+.cue-bar button:active { transform: scale(0.97); }
+.cue-banner { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 12px; width: min(640px, calc(100vw - 24px)); padding: 12px 14px 12px 18px; border-radius: 14px; background: #fde68a; color: #1f2937; box-shadow: 0 10px 30px rgba(0,0,0,0.35); animation: cue-in 0.25s ease-out; }
+.cue-banner-label { font-size: 12px; font-weight: 700; white-space: nowrap; opacity: 0.75; }
+.cue-banner-text { flex: 1; font-size: 22px; line-height: 1.25; word-break: keep-all; }
+.cue-banner button { background: transparent; border: none; color: inherit; font-size: 20px; padding: 4px 8px; min-height: 36px; cursor: pointer; }
+@keyframes cue-in { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .live-toast { position: fixed; left: 50%; top: 72px; transform: translateX(-50%); z-index: 60; background: rgba(20, 30, 25, 0.92); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; max-width: calc(100vw - 32px); text-align: center; box-shadow: var(--shadow); }
 .leader-dot { margin-left: 6px; font-size: 10px; color: #b45309; font-weight: 700; }
 

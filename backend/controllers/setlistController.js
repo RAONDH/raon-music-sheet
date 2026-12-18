@@ -382,10 +382,14 @@ async function liveView(setlist, user, { member = false } = {}) {
     canPresent: lead,
     songCount: (setlist.songs || []).length,
     revision: setlist.revision || 0,
+    // 인도자 신호. ageMs = 보낸 지 얼마나 됐는지 (기기 시계가 달라도 오래된 신호를 가려낼 수 있게 서버가 잰다)
+    cue: setlist.cueSeq
+      ? { text: setlist.cueText || '', seq: setlist.cueSeq, ageMs: setlist.cueAt ? Math.max(0, Date.now() - setlist.cueAt) : null }
+      : null,
   }
 }
 
-const LIVE_FIELDS = 'songs currentSongIdx currentPageIdx liveSeq presenter presenterSeenAt presenterSeq team user revision sharePinHash shareToken'
+const LIVE_FIELDS = 'songs currentSongIdx currentPageIdx liveSeq presenter presenterSeenAt presenterSeq cueText cueSeq cueAt team user revision sharePinHash shareToken'
 
 // 진행자로서 곡 위치를 바꾼다 (권한 검사는 부르는 쪽에서)
 async function moveLive(req, res, setlist, user) {
@@ -417,6 +421,26 @@ async function moveLive(req, res, setlist, user) {
   res.json(await liveView(updated, user, { member: true }))
 }
 
+// 인도자 신호 보내기 (권한 검사는 부르는 쪽에서). 지금 진행 중인 사람만 보낼 수 있다. 빈 글 = 신호 지우기
+const CUE_MAX = 20
+async function sendCue(req, res, setlist, user) {
+  const raw = req.body?.text
+  if (typeof raw !== 'string') return res.status(400).json({ message: '신호 문구가 없습니다' })
+  const text = raw.replace(/\s+/g, ' ').trim()
+  if ([...text].length > CUE_MAX) return res.status(400).json({ message: `신호는 ${CUE_MAX}자까지 쓸 수 있습니다` })
+  const active = setlist.presenterSeenAt && Date.now() - setlist.presenterSeenAt < PRESENTER_ACTIVE_MS
+  if (!sameId(setlist.presenter, user._id) || !active) {
+    return res.status(409).json({ message: '먼저 ‘내가 진행하기’를 눌러 진행을 맡아야 신호를 보낼 수 있어요' })
+  }
+  const updated = await Setlist.findOneAndUpdate(
+    { _id: setlist._id, presenter: user._id },
+    { $set: { cueText: text, cueAt: new Date(), presenterSeenAt: new Date() }, $inc: { cueSeq: 1 } },
+    { new: true, projection: LIVE_FIELDS }
+  )
+  if (!updated) return res.status(409).json({ message: '진행자가 바뀌어 신호를 보내지 못했습니다' })
+  res.json(await liveView(updated, user, { member: true }))
+}
+
 const NO_LEAD = '진행 권한이 없습니다. 팀장이나 이 콘티의 인도자만 전체 화면의 곡을 넘길 수 있어요. 내 화면에서만 보려면 ‘혼자 보기’를 쓰세요'
 
 // GET /setlists/public/:token/current — 누구나 (로그인한 인도자면 진행 권한도 알려 준다)
@@ -440,6 +464,33 @@ exports.setPublicCurrentSong = async (req, res) => {
     const user = await optionalUser(req)
     if (!user || !(await canLead(user, setlist))) return res.status(403).json({ message: NO_LEAD })
     await moveLive(req, res, setlist, user)
+  } catch (err) {
+    res.status(500).json({ message: err.message })
+  }
+}
+
+// PUT /setlists/public/:token/cue  { text } — 지금 진행 중인 인도자만
+exports.setPublicCue = async (req, res) => {
+  try {
+    const setlist = await Setlist.findOne({ shareToken: req.params.token }, LIVE_FIELDS)
+    if (!setlist) return res.status(404).json({ message: '유효하지 않은 링크입니다' })
+    const user = await optionalUser(req)
+    if (!user || !(await canLead(user, setlist))) return res.status(403).json({ message: NO_LEAD })
+    await sendCue(req, res, setlist, user)
+  } catch (err) {
+    res.status(500).json({ message: err.message })
+  }
+}
+
+// PUT /setlists/:id/cue  { text } — 지금 진행 중인 인도자만
+exports.setCue = async (req, res) => {
+  try {
+    const id = cleanSetlistId(req.params.id)
+    if (!id) return res.status(404).json({ message: 'Setlist not found' })
+    const setlist = await Setlist.findOne({ _id: id, ...(await accessFilter(req.user)) }, LIVE_FIELDS)
+    if (!setlist) return res.status(404).json({ message: 'Setlist not found' })
+    if (!(await canLead(req.user, setlist))) return res.status(403).json({ message: NO_LEAD })
+    await sendCue(req, res, setlist, req.user)
   } catch (err) {
     res.status(500).json({ message: err.message })
   }

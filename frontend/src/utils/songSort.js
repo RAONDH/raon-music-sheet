@@ -23,21 +23,49 @@ export function sortSongs(songs, by) {
 // 띄어쓰기·대소문자를 무시하고 비교한다 ('물위를' = '물 위를', 'f.i.a' = 'F.I.A')
 const searchable = (v) => String(v ?? '').toLowerCase().replace(/\s+/g, '')
 
+// 초성 검색: 'ㅊㅅ' → '천사…', 섞어 써도 된다 ('천ㅅ', 'ㅊ사'). 겹자음(ㄲ·ㅆ…)은 그 자음만 맞는다
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
+const isCho = (ch) => CHO.includes(ch)
+const choOf = (ch) => {
+  const c = ch.charCodeAt(0) - 0xac00
+  return c >= 0 && c < 11172 ? CHO[Math.floor(c / 588)] : ''
+}
+// 검색어 한 글자가 제목 한 글자와 맞는지: 초성 자음이면 그 자음으로 시작하는 글자(또는 같은 자음)와 맞는다
+const charMatch = (q, t) => q === t || (isCho(q) && choOf(t) === q)
+
+// 검색어가 처음 맞는 자리(없으면 -1). 초성이 없으면 보통 문자열 찾기와 같다
+export function matchIndex(text, q) {
+  const t = searchable(text)
+  if (!q) return 0
+  if (![...q].some(isCho)) return t.indexOf(q)
+  const tc = [...t]
+  const qc = [...q]
+  for (let i = 0; i + qc.length <= tc.length; i++) {
+    let ok = true
+    for (let j = 0; j < qc.length; j++) {
+      if (!charMatch(qc[j], tc[i + j])) { ok = false; break }
+    }
+    if (ok) return i
+  }
+  return -1
+}
+
 // 제목·아티스트·코드·주제 태그·찬송가 번호·성경구절·작사·작곡 중 하나라도 검색어를 포함하면 보여 준다
 export function filterSongs(songs, search) {
   const q = searchable(search)
   if (!q) return songs
   return songs.filter((s) =>
     [s.title, s.artist, s.key, s.hymnNumber, s.scripture, s.lyricist, s.composer, ...(s.themes || [])]
-      .some((v) => v != null && searchable(v).includes(q)))
+      .some((v) => v != null && matchIndex(v, q) !== -1))
 }
 
 // 검색어와 얼마나 맞는지: 제목이 똑같음 → 제목이 검색어로 시작 → 제목에 들어 있음 → 다른 칸(아티스트·주제 등)에만 있음
 function searchRank(song, q) {
   const title = searchable(song.title)
-  if (title === q) return 0
-  if (title.startsWith(q)) return 1
-  if (title.includes(q)) return 2
+  const at = matchIndex(title, q)
+  if (at === 0 && [...title].length === [...q].length) return 0
+  if (at === 0) return 1
+  if (at > 0) return 2
   return 3
 }
 

@@ -57,6 +57,11 @@ export function setPublicCurrentSong(token, index, { takeover = false, page = 0 
   })
 }
 
+// 인도자 신호 보내기 (지금 진행 중인 인도자만 성공). 빈 글 = 신호 지우기
+export function sendPublicCue(token, text) {
+  return apiFetch(`/setlists/public/${token}/cue`, { method: 'PUT', body: JSON.stringify({ text }) })
+}
+
 export function deleteSetlist(id) {
   return apiFetch(`/setlists/${id}`, {
     method: 'DELETE',

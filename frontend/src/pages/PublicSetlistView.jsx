@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import PublicServiceOrder from '../components/PublicServiceOrder'
 import Icon from '../components/Icon'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { getPublicSetlist, getPublicCurrentSong, setPublicCurrentSong, releaseLive } from '../api/setlists'
+import { getPublicSetlist, getPublicCurrentSong, setPublicCurrentSong, releaseLive, sendPublicCue } from '../api/setlists'
 import { assetUrl } from '../api/client'
 import { COPYRIGHT_NOTICE } from '../utils/copyright'
 import { formatKoreanDate } from '../utils/dates'
@@ -18,6 +18,10 @@ import { useAuth } from '../context/useAuth'
 const POLL_MS = 3000
 // 인도자가 진행하는 동안 따라가는 화면은 더 자주 확인한다 (넘긴 뒤 1초 안팎에 따라오게)
 const LIVE_POLL_MS = 1000
+// 인도자 신호: 고르기 쉬운 문구. 직접 입력도 된다 (20자까지)
+const CUE_PRESETS = ['처음부터 다시', '1절 다시', '후렴 한 번 더', '브릿지로', '반주만 계속', '기도 시간', '곡 마무리']
+const CUE_SHOW_MS = 12000 // 팀원 화면에 신호가 떠 있는 시간
+const CUE_FRESH_MS = 20000 // 이보다 오래된 신호는 새로 들어와도 띄우지 않는다 (늦게 연 화면)
 
 function getYoutubeEmbedId(url) {
   if (!url) return null
@@ -103,8 +107,10 @@ export default function PublicSetlistView() {
   const [live, setLive] = useState(null)
   const [conn, setConn] = useState('ok') // ok | lost
   const [notice, setNotice] = useState('')
+  const [cue, setCue] = useState(null) // 지금 떠 있는 인도자 신호 { text, seq }
+  const cueTimer = useRef(null)
   const modeRef = useRef('follow')
-  const liveRef = useRef({ seq: -1, presenterSeq: null, lost: false, index: null, page: null, fast: false })
+  const liveRef = useRef({ seq: -1, presenterSeq: null, lost: false, index: null, page: null, fast: false, cueSeq: null })
   const noticeTimer = useRef(null)
   const setlistRef = useRef(null)
 
@@ -180,9 +186,20 @@ export default function PublicSetlistView() {
             setPageIdx(pg)
           }
         }
+        // 인도자 신호: 새 신호가 오면 따라가기·혼자 보기 모두 화면 위에 잠깐 띄운다 (진행자 본인은 띄우지 않는다)
+        const c = data.cue
+        if (c && c.seq !== prev.cueSeq && !data.isPresenter) {
+          if (c.text && (c.ageMs == null || c.ageMs < CUE_FRESH_MS)) {
+            setCue({ text: c.text, seq: c.seq })
+            clearTimeout(cueTimer.current)
+            cueTimer.current = setTimeout(() => setCue(null), CUE_SHOW_MS)
+          } else if (!c.text) {
+            setCue(null)
+          }
+        }
         liveRef.current = {
           seq: data.seq, presenterSeq: data.presenterSeq, lost: false, index: data.index, page: data.page || 0,
-          fast: !!data.presenterActive && !data.isPresenter,
+          fast: !!data.presenterActive && !data.isPresenter, cueSeq: c ? c.seq : 0,
         }
         setLive(data)
         setConn('ok')
@@ -225,7 +242,7 @@ export default function PublicSetlistView() {
   async function pushLive(idx, takeover = false, pg = 0) {
     try {
       const data = await setPublicCurrentSong(token, idx, { takeover, page: pg })
-      liveRef.current = { seq: data.seq, presenterSeq: data.presenterSeq, lost: false, index: data.index, page: data.page || 0, fast: false }
+      liveRef.current = { ...liveRef.current, seq: data.seq, presenterSeq: data.presenterSeq, lost: false, index: data.index, page: data.page || 0, fast: false }
       setLive(data)
       return true
     } catch (err) {
@@ -246,6 +263,23 @@ export default function PublicSetlistView() {
       changeMode('follow')
       flash('진행을 시작했습니다 · 이제 넘기면 모두의 화면이 따라옵니다')
     }
+  }
+
+  // 인도자 신호 보내기 (진행 중일 때만 버튼이 보인다)
+  async function sendCue(text) {
+    try {
+      await sendPublicCue(token, text)
+      flash(text ? `신호를 보냈습니다 · “${text}”` : '신호를 지웠습니다')
+    } catch (err) { flash(err.message || '신호를 보내지 못했습니다') }
+  }
+
+  function customCue() {
+    const text = window.prompt('팀원 화면에 띄울 말 (20자까지)', '')
+    if (text == null) return
+    const t = text.trim()
+    if (!t) return
+    if ([...t].length > 20) { flash('신호는 20자까지 쓸 수 있습니다'); return }
+    sendCue(t)
   }
 
   async function stopPresenting() {
@@ -410,6 +444,8 @@ export default function PublicSetlistView() {
       onSolo={() => changeMode('solo')}
       onStart={startPresenting}
       onStop={stopPresenting}
+      onCue={sendCue}
+      onCustomCue={customCue}
     />
   )
 
@@ -453,6 +489,13 @@ export default function PublicSetlistView() {
 
       {!sheetOnly && liveBar}
       {notice && <div className="live-toast" role="status">{notice}</div>}
+      {cue && (
+        <div className="cue-banner" role="alert" key={cue.seq}>
+          <span className="cue-banner-label">인도자 신호</span>
+          <b className="cue-banner-text">{cue.text}</b>
+          <button type="button" onClick={() => setCue(null)} aria-label="신호 닫기">✕</button>
+        </div>
+      )}
 
       {showOrder && (
         <PublicServiceOrder setlist={setlist} currentIdx={currentIdx} onSelectSong={handleSelectSong} onClose={() => setShowOrder(false)} />
@@ -696,7 +739,7 @@ export default function PublicSetlistView() {
 }
 
 /* ── 실시간 진행 막대: 지금 모드(따라가기/혼자 보기)와 연결 상태 ───────────── */
-function LiveBar({ mode, conn, live, presenting, leaderIdx, leaderTitle, dark, onFollow, onSolo, onStart, onStop }) {
+function LiveBar({ mode, conn, live, presenting, leaderIdx, leaderTitle, dark, onFollow, onSolo, onStart, onStop, onCue, onCustomCue }) {
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false
   let status
   if (conn === 'lost') {
@@ -727,6 +770,15 @@ function LiveBar({ mode, conn, live, presenting, leaderIdx, leaderTitle, dark, o
       )}
       {presenting && <button type="button" className="live-present secondary" onClick={onStop}>진행 끝내기</button>}
       {live && !live.canPresent && <span className="live-hint">내가 곡을 넘겨도 다른 사람 화면은 바뀌지 않아요</span>}
+      {presenting && (
+        <div className="cue-bar" role="group" aria-label="인도자 신호 보내기">
+          <span className="cue-bar-label">📣 신호</span>
+          {CUE_PRESETS.map((t) => (
+            <button type="button" key={t} onClick={() => onCue(t)}>{t}</button>
+          ))}
+          <button type="button" onClick={onCustomCue}>✏️ 직접 입력</button>
+        </div>
+      )}
     </div>
   )
 }

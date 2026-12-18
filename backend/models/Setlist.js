@@ -76,6 +76,10 @@ const setlistSchema = new mongoose.Schema(
     presenterSeenAt: { type: Date, default: null },
     presenterSeq: { type: Number, default: 0 }, // 진행자가 바뀔 때마다 오른다
     liveSeq: { type: Number, default: 0 },
+    // 인도자 신호: 진행자가 누른 짧은 지시("후렴 한 번 더" 등). cueSeq는 신호를 보낼 때마다 1씩 오른다
+    cueText: { type: String, default: '' },
+    cueSeq: { type: Number, default: 0 },
+    cueAt: { type: Date, default: null },
 
     // 작성 중 / 확정. 예전 콘티는 작성 중으로 본다
     status: { type: String, enum: ['draft', 'confirmed'], default: 'draft' },
