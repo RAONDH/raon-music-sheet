@@ -389,7 +389,7 @@ async function liveView(setlist, user, { member = false } = {}) {
   }
 }
 
-const LIVE_FIELDS = 'songs currentSongIdx currentPageIdx liveSeq presenter presenterSeenAt presenterSeq cueText cueSeq cueAt team user revision sharePinHash shareToken'
+const LIVE_FIELDS = 'songs currentSongIdx currentPageIdx liveSeq presenter presenterSeenAt presenterSeq cueText cueSeq cueAt team user revision sharePinHash shareOpen shareToken'
 
 // 진행자로서 곡 위치를 바꾼다 (권한 검사는 부르는 쪽에서)
 async function moveLive(req, res, setlist, user) {

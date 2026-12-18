@@ -87,6 +87,11 @@ async function main() {
       const r = await call('POST', `/setlists/${setlistId}/share`, undefined, leader)
       eq(r.status, 200); shareToken = r.data.shareToken; ok(shareToken, '공유 토큰 없음')
     })
+    await check('콘티: 새 공유 링크는 잠겨 있고(팀원 전용), 열 수 있음', async () => {
+      eq((await call('GET', `/setlists/public/${shareToken}`)).status, 401, '잠긴 링크를 로그인 없이')
+      eq((await call('PUT', `/setlists/${setlistId}/share-access`, { open: true }, leader)).status, 200, '링크 열기')
+      eq((await call('GET', `/setlists/public/${shareToken}`)).status, 200, '열린 링크를 로그인 없이')
+    })
 
     console.log('\n[인도자 따라가기]')
     await check('따라가기: 진행 전에는 진행자 없음', async () => {
@@ -149,6 +154,13 @@ async function main() {
       eq((await res.json()).cue?.text, '비밀 신호', '비밀번호 맞는 사람의 신호')
       eq((await call('GET', `/setlists/public/${shareToken}/current`, undefined, leader)).data.cue?.text, '비밀 신호', '팀원(로그인)의 신호')
       await call('PUT', `/setlists/${setlistId}/share-pin`, { pin: '' }, leader)
+    })
+    await check('신호: 팀원 전용(잠긴) 링크는 로그인 없이 신호 문구를 못 봄', async () => {
+      await call('PUT', `/setlists/${setlistId}/share-access`, { open: false }, leader)
+      const anon = await call('GET', `/setlists/public/${shareToken}/current`)
+      eq(anon.data.cue, null, '로그인 안 한 사람의 신호')
+      eq((await call('GET', `/setlists/public/${shareToken}/current`, undefined, leader)).data.cue?.text, '비밀 신호', '팀원(로그인)의 신호')
+      await call('PUT', `/setlists/${setlistId}/share-access`, { open: true }, leader)
     })
     await check('신호: 진행을 끝내면 더 못 보냄(409)', async () => {
       eq((await call('POST', `/setlists/${setlistId}/live/release`, undefined, leader)).status, 200)
