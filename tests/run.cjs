@@ -1,7 +1,8 @@
 // 기존 기능 지키는 자동 점검 — 명령 하나로 전체를 돌린다:  cd tests && npm install && npm test
 // 실제 DB·실제 앱은 건드리지 않는다. 메모리 DB와 다른 포트의 시험 서버를 띄우고, 끝나면 모두 지운다.
 const path = require('path')
-const { execSync } = require('child_process')
+const { promisify } = require('util')
+const exec = promisify(require('child_process').exec)
 const { MongoMemoryServer } = require('mongodb-memory-server')
 
 const ROOT = path.join(__dirname, '..')
@@ -17,6 +18,12 @@ function eq(actual, expected, what = '') {
 function ok(cond, msg) { if (!cond) throw new Error(msg) }
 
 async function main() {
+  // 오래 걸리는 문법 검사와 빌드는 처음부터 따로 돌려 두고, 결과는 맨 끝에서 확인한다
+  // PracticeTools.jsx 는 점검을 만들기 전(2026-12-18)부터 문법 경고 4개가 있던 파일이라 따로 둔다. 고치면 이 줄을 지운다
+  const LINT_DEBT = ['src/components/PracticeTools.jsx']
+  const front = (cmd) => exec(cmd, { cwd: path.join(ROOT, 'frontend'), maxBuffer: 1e8 }).then(() => null, (e) => e)
+  const lint = front(`npx eslint . ${LINT_DEBT.map((f) => `--ignore-pattern ${f}`).join(' ')}`)
+  const build = front('npx vite build --outDir ../tests/.build-check --emptyOutDir')
   // ── 1. 화면 쪽 순수 함수 (곡 검색) ──
   console.log('\n[곡 검색]')
   const { filterSongs, rankBySearch } = await import(path.join(ROOT, 'frontend/src/utils/songSort.js'))
@@ -33,6 +40,26 @@ async function main() {
   await check('검색: 제목이 검색어로 시작하는 곡이 위로', () =>
     eq(rankBySearch([{ title: '나의 천사' }, { title: '천사 노래' }], 'ㅊㅅ').map((s) => s.title), ['천사 노래', '나의 천사']))
   await check('검색: 빈 검색어는 전부', () => eq(find('').length, S.length))
+
+  console.log('\n[같은 곡 · 악보 바꾸기]')
+  const { findSameSongs } = await import(path.join(ROOT, 'frontend/src/utils/songSort.js'))
+  const { sheetSwitch, appendSheets, songSheetChoice } = await import(path.join(ROOT, 'frontend/src/utils/sheets.js'))
+  const page = (n) => [{ id: `page-${n}`, type: 'image', url: `https://example.com/${n}.png` }]
+  await check('같은 곡: 제목(띄어쓰기 무시)과 아티스트가 같으면 찾고, 아티스트가 다르면 다른 곡', () => {
+    const list = [{ title: '주 은혜임을', artist: '마커스' }, { title: '주은혜임을', artist: '' }, { title: '주 은혜임을', artist: '다른 팀' }, { title: '은혜', artist: '마커스' }]
+    eq(findSameSongs(list, { title: '주은혜 임을', artist: '마커스' }).length, 2)
+    eq(findSameSongs(list, { title: '주 은혜임을', artist: '' }).length, 3, '아티스트를 비운 경우')
+    eq(findSameSongs(list, { title: ' ', artist: '' }).length, 0, '빈 제목')
+  })
+  await check('악보 바꾸기: 고른 악보의 Key로 맞추고 메모는 그대로', () => {
+    const song = { key: 'G', sheets: [{ id: 'sheet-g', key: 'G', pages: page(1) }, { id: 'sheet-a', key: 'A', pages: page(2) }, { id: 'sheet-x', key: '', pages: page(3) }] }
+    const a = sheetSwitch(song, { notes: '간주 길게' }, 'sheet-a')
+    eq(a, { key: 'A', sheetId: 'sheet-a', notes: '간주 길게' })
+    eq(songSheetChoice(song, a).keyState, 'match', 'Key 비교')
+    eq(sheetSwitch(song, a, 'sheet-g').key, '', '원래 Key 악보면 Key 바꿈 해제')
+    eq(sheetSwitch(song, a, 'sheet-x').key, 'A', 'Key 미확인 악보는 Key 그대로')
+    eq(sheetSwitch(song, a, ''), { key: '', sheetId: '', notes: '간주 길게' }, '원래대로')
+  })
 
   // ── 2. 서버 (메모리 DB + 시험 포트) ──
   const mongo = await MongoMemoryServer.create()
@@ -91,6 +118,28 @@ async function main() {
       eq((await call('GET', `/setlists/public/${shareToken}`)).status, 401, '잠긴 링크를 로그인 없이')
       eq((await call('PUT', `/setlists/${setlistId}/share-access`, { open: true }, leader)).status, 200, '링크 열기')
       eq((await call('GET', `/setlists/public/${shareToken}`)).status, 200, '열린 링크를 로그인 없이')
+    })
+
+    console.log('\n[한 곡에 악보 여러 개]')
+    await check('악보: 예전 방식 악보가 있는 곡에 악보를 더해도 원래 악보와 곡 정보가 남음', async () => {
+      const old = await call('POST', '/songs', { title: '예전 곡', key: 'C', bpm: 72, notes: '메모', themes: ['은혜'], sheetImageUrl: 'https://example.com/old.png' }, leader)
+      const fresh = (await call('GET', `/songs/${old.data._id}`, undefined, leader)).data
+      const r = await call('PUT', `/songs/${old.data._id}`, { sheets: appendSheets(fresh, [{ id: 'band-0001', key: 'D', label: '밴드용', pages: page('band') }, { id: 'empty-001', key: '', label: '', pages: [] }]) }, leader)
+      eq(r.status, 200, r.data?.message)
+      eq(r.data.sheets.map((s) => [s.key, s.label, s.pages[0].url]), [['', '', 'https://example.com/old.png'], ['D', '밴드용', 'https://example.com/band.png']])
+      eq([r.data.title, r.data.key, r.data.bpm, r.data.notes, r.data.themes], ['예전 곡', 'C', 72, '메모', ['은혜']], '곡 정보')
+      await call('DELETE', `/songs/${old.data._id}`, undefined, leader)
+    })
+    await check('악보: 콘티에서 악보를 바꾸면 공유 화면도 바뀌고, 진행·메모는 남고, 되돌릴 수 있음', async () => {
+      const song = (await call('PUT', `/songs/${songB}`, { sheets: [{ id: 'sheet-g01', key: 'G', label: '', pages: page('g') }, { id: 'sheet-a01', key: 'A', label: '밴드용', pages: page('a') }] }, leader)).data
+      const url = `/setlists/${setlistId}/song-settings/${songB}`
+      await call('PUT', url, { key: '', notes: '간주 길게', sheetId: '', flow: [{ part: 'verse', n: 1, times: 1 }] }, leader)
+      const shown = async () => { const s = (await call('GET', `/setlists/public/${shareToken}`)).data.songs[1]; return [s.key, s.sheet.id, s.flow.length] }
+      eq((await call('PUT', url, sheetSwitch(song, { notes: '간주 길게' }, 'sheet-a01'), leader)).status, 200)
+      eq(await shown(), ['A', 'sheet-a01', 1], '바꾼 뒤')
+      const after = await call('PUT', url, { key: '', sheetId: '', notes: '간주 길게' }, leader)
+      eq(await shown(), ['G', 'sheet-g01', 1], '되돌린 뒤')
+      eq(after.status, 200)
     })
 
     console.log('\n[인도자 따라가기]')
@@ -174,12 +223,9 @@ async function main() {
 
   // ── 3. 화면 빌드·문법 검사 ──
   console.log('\n[화면]')
-  // PracticeTools.jsx 는 점검을 만들기 전(2026-12-18)부터 문법 경고 4개가 있던 파일이라 따로 둔다. 고치면 이 줄을 지운다
-  const LINT_DEBT = ['src/components/PracticeTools.jsx']
-  await check('화면: 문법 검사(eslint) 통과', () => {
-    execSync(`npx eslint . ${LINT_DEBT.map((f) => `--ignore-pattern ${f}`).join(' ')}`, { cwd: path.join(ROOT, 'frontend'), stdio: 'pipe' })
-  })
-  await check('화면: 빌드 성공', () => { execSync('npx vite build --outDir ../tests/.build-check --emptyOutDir', { cwd: path.join(ROOT, 'frontend'), stdio: 'pipe' }) })
+  const passed = async (job) => { const e = await job; if (e) throw new Error(String(e.stdout || e.stderr || e.message).slice(-1500)) }
+  await check('화면: 문법 검사(eslint) 통과', () => passed(lint))
+  await check('화면: 빌드 성공', () => passed(build))
   require('fs').rmSync(path.join(__dirname, '.build-check'), { recursive: true, force: true })
 
   const pass = results.filter((r) => r[0]).length

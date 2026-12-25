@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { uploadSheetFile } from '../utils/sheetUpload'
-import { newSheetId, sheetName } from '../utils/sheets'
+import { newSheetId, sheetName, SHEET_LABELS } from '../utils/sheets'
 import { assetUrl } from '../api/client'
 import SheetRightsDialog from './SheetRightsDialog'
 import { hasAgreedSheetRights } from '../utils/sheetRights'
@@ -163,6 +163,13 @@ export default function SheetEditor({ value, onChange, title, team }) {
             <input type="text" placeholder="이름 (선택, 예: 남자키)" maxLength={30} value={sheet.label}
               onChange={(e) => update(sheet.id, (s) => ({ ...s, label: e.target.value }))} />
             <button type="button" className="secondary" onClick={() => removeSheet(sheet)}>악보 지우기</button>
+          </div>
+          <div className="sheet-label-presets" role="group" aria-label={`악보 ${si + 1} 이름 빠른 선택`}>
+            <span>이름</span>
+            {SHEET_LABELS.map((name) => (
+              <button key={name} type="button" className={sheet.label === name ? 'is-on' : ''} aria-pressed={sheet.label === name}
+                onClick={() => update(sheet.id, (s) => ({ ...s, label: s.label === name ? '' : name }))}>{name}</button>
+            ))}
           </div>
 
           {sheet.pages.length === 0 ? (

@@ -23,6 +23,17 @@ export function sortSongs(songs, by) {
 // 띄어쓰기·대소문자를 무시하고 비교한다 ('물위를' = '물 위를', 'f.i.a' = 'F.I.A')
 const searchable = (v) => String(v ?? '').toLowerCase().replace(/\s+/g, '')
 
+// 이미 있는 같은 곡 찾기: 제목이 같고, 아티스트도 같거나 한쪽이 비어 있으면 같은 곡으로 본다
+export function findSameSongs(songs, { title, artist }) {
+  const t = searchable(title)
+  if (!t) return []
+  const a = searchable(artist)
+  return songs.filter((s) => {
+    const other = searchable(s.artist)
+    return searchable(s.title) === t && (!a || !other || a === other)
+  })
+}
+
 // 초성 검색: 'ㅊㅅ' → '천사…', 섞어 써도 된다 ('천ㅅ', 'ㅊ사'). 겹자음(ㄲ·ㅆ…)은 그 자음만 맞는다
 const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
 const isCho = (ch) => CHO.includes(ch)

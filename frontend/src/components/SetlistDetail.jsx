@@ -12,7 +12,7 @@ import Icon from './Icon'
 import FlowEditor, { FlowChips } from './FlowEditor'
 import { flowText } from '../utils/flow'
 import { checkOffline, saveOffline as saveSheetsOffline, offlineSignature, sheetCacheUrl } from '../utils/offline'
-import { songSheetChoice, sheetName, keyStateText, pageCount } from '../utils/sheets'
+import { songSheetChoice, sheetSwitch, sheetName, keyStateText, pageCount } from '../utils/sheets'
 import { assetUrl } from '../api/client'
 import { warmPdfViewer } from '../utils/pdf'
 import { formatKoreanDate, isoToDateInput, addDays, nextSunday } from '../utils/dates'
@@ -79,6 +79,8 @@ export default function SetlistDetail({
   const [showPrint,     setShowPrint]     = useState(false)
   const [settingsSong,  setSettingsSong]  = useState(null)   // Key·메모를 고치는 중인 곡
   const [settingsForm,  setSettingsForm]  = useState({ key: '', notes: '', sheetId: '', flow: [] })
+  const [sheetPick,     setSheetPick]     = useState(null)   // 악보를 바로 바꾸려고 목록을 연 곡 id
+  const [sheetUndo,     setSheetUndo]     = useState(null)   // 방금 바꾼 악보 되돌리기 { songId, text, key, sheetId }
   const [pinInput,      setPinInput]      = useState('')
   const [pinMsg,        setPinMsg]        = useState('')
   const [pickerFilters, setPickerFilters] = useState(EMPTY_FILTERS)
@@ -114,6 +116,8 @@ export default function SetlistDetail({
     setPlayerIdx(0)
     setShowPrint(false)
     setSettingsSong(null)
+    setSheetPick(null)
+    setSheetUndo(null)
     setPinInput('')
     setPinMsg('')
     setNewItem(null)
@@ -456,6 +460,8 @@ export default function SetlistDetail({
 
   function openSettings(song) {
     const own = settingsMap.get(song._id)
+    setSheetPick(null)
+    setSheetUndo(null)
     setSettingsSong(song)
     setSettingsForm({ key: own?.key || '', notes: own?.notes || '', sheetId: own?.sheetId || '', flow: own?.flow || [] })
   }
@@ -463,6 +469,31 @@ export default function SetlistDetail({
   async function saveSettings(reset = false) {
     const ok = await edit(() => onSongSettings(setlist._id, settingsSong._id, reset ? { key: '', notes: '', sheetId: '', flow: [] } : settingsForm))
     if (ok) setSettingsSong(null)
+  }
+
+  // 곡 줄에서 악보를 바로 바꾼다: 고른 악보의 Key로 이번 Key도 맞춘다 (메모·진행은 그대로)
+  async function switchSheet(song, sheetId) {
+    const own = settingsMap.get(song._id)
+    const next = sheetSwitch(song, own, sheetId)
+    if (next.key === (own?.key || '') && next.sheetId === (own?.sheetId || '')) { setSheetPick(null); return }
+    setSubmitting(true)
+    if (await edit(() => onSongSettings(setlist._id, song._id, next))) {
+      const now = songSheetChoice(song, next)
+      setSheetPick(null)
+      setSettingsSong(null)
+      setSheetUndo({
+        songId: song._id, key: own?.key || '', sheetId: own?.sheetId || '',
+        text: `악보를 바꿨습니다: ${sheetName(now.sheet)}${now.key ? ` · 이번 Key ${now.key}` : ''}`,
+      })
+    }
+    setSubmitting(false)
+  }
+
+  async function undoSheet() {
+    const { songId, key, sheetId } = sheetUndo
+    setSubmitting(true)
+    if (await edit(() => onSongSettings(setlist._id, songId, { key, sheetId, notes: settingsMap.get(songId)?.notes || '' }))) setSheetUndo(null)
+    setSubmitting(false)
   }
 
   async function changeShareAccess(open) {
@@ -868,14 +899,19 @@ export default function SetlistDetail({
                           {song.bpm > 0 && <span className="badge badge-bpm">{song.bpm} BPM</span>}
                           {!usageOthers.get(song._id) && <span className="badge badge-new">처음 부르는 곡</span>}
                           {song.choice.sheet ? (
-                            <span className={`badge sheet-badge sheet-${song.choice.keyState}`} title={keyStateText(song.choice) || sheetName(song.choice.sheet)}>
+                            <button type="button" className={`badge sheet-badge sheet-badge-btn sheet-${song.choice.keyState}`}
+                              title={`${keyStateText(song.choice) || sheetName(song.choice.sheet)} — 눌러서 악보 바꾸기`}
+                              aria-expanded={sheetPick === song._id}
+                              onClick={() => { setSheetUndo(null); setSheetPick((id) => (id === song._id ? null : song._id)) }}>
                               {song.choice.keyState === 'mismatch' ? `⚠ 악보 ${song.choice.sheet.key} · 이번 ${song.choice.key}`
                                 : song.choice.keyState === 'unknown' ? '악보 Key 미확인'
                                 : `악보 ${song.choice.sheet.key || ''}`}
+                              {song.choice.sheet.label && ` · ${song.choice.sheet.label}`}
                               {pageCount(song.choice.sheet) > 1 && ` · ${pageCount(song.choice.sheet)}장`}
                               {song.choice.sheet.pages.some((p) => p.type === 'pdf') && ' · PDF'}
                               {song.choice.chosen && ' · 직접 고름'}
-                            </span>
+                              {song.choice.sheets.length > 1 && ` (${song.choice.sheets.length}개)`} ▾
+                            </button>
                           ) : <span className="badge sheet-badge sheet-none">악보 없음</span>}
                         </div>
                         {song.displayFlow.length > 0 ? (
@@ -916,6 +952,36 @@ export default function SetlistDetail({
                     </button>
                   </span>
                 </div>
+
+                {song && sheetPick === song._id && (
+                  <div className="sheet-pick" role="group" aria-label={`‘${song.title}’ 악보 바꾸기`}>
+                    <b>이 콘티에서 쓸 악보</b>
+                    <div className="sheet-pick-list">
+                      {song.choice.sheets.map((sh) => {
+                        const on = song.choice.sheet.id === sh.id
+                        return (
+                          <button key={sh.id} type="button" className={on ? 'is-on' : ''} aria-pressed={on} disabled={submitting}
+                            onClick={() => switchSheet(song, sh.id)}>
+                            {on && '✓ '}{sheetName(sh)}
+                          </button>
+                        )
+                      })}
+                      {(song.keyOverridden || song.choice.chosen) && (
+                        <button type="button" disabled={submitting} onClick={() => switchSheet(song, '')}>↺ 원래대로 (Key {song.key || '없음'} · 자동)</button>
+                      )}
+                    </div>
+                    <small>{song.choice.sheets.length > 1
+                      ? '고르면 악보와 이번 Key가 함께 바뀝니다. Key 미확인 악보는 Key를 그대로 둡니다.'
+                      : '등록된 악보가 하나입니다. 곡 목록의 ‘수정’에서 다른 Key나 밴드용 악보를 더할 수 있습니다.'}</small>
+                  </div>
+                )}
+                {song && sheetUndo?.songId === song._id && (
+                  <div className="sheet-undo" role="status">
+                    <span>✓ {sheetUndo.text}</span>
+                    <button type="button" className="secondary" disabled={submitting} onClick={undoSheet}>되돌리기</button>
+                    <button type="button" className="secondary" onClick={() => setSheetUndo(null)} aria-label="안내 닫기">✕</button>
+                  </div>
+                )}
 
                 {editingRow === row.key && (
                   <div className="row-edit" onClick={(e) => e.stopPropagation()}>

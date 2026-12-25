@@ -54,6 +54,22 @@ export function songSheetChoice(song, setting) {
 export const sheetName = (sheet) =>
   sheet ? `${sheet.key ? `${sheet.key} 악보` : 'Key 미확인 악보'}${sheet.label ? ` (${sheet.label})` : ''}` : ''
 
+// 악보 이름 빠른 선택 (이름을 통일해 콘티에서 고르기 쉽게). 직접 적어도 된다
+export const SHEET_LABELS = ['밴드용', '합창용', '남자키', '여자키']
+
+// 콘티에서 악보를 바로 바꿀 때 저장할 값: 고른 악보와, 그 악보에 적힌 Key를 함께 맞춘다.
+// 악보 Key가 미확인이면 지금 Key를 그대로 둔다. sheetId가 ''이면 원래 Key·자동 선택으로 돌아간다
+export function sheetSwitch(song, setting, sheetId) {
+  const notes = setting?.notes || ''
+  if (!sheetId) return { key: '', sheetId: '', notes }
+  const sheet = effectiveSheets(song).find((s) => s.id === sheetId)
+  const key = !sheet?.key ? setting?.key || '' : keysEqual(sheet.key, song.key) ? '' : sheet.key
+  return { key, sheetId, notes }
+}
+
+// 이미 있는 곡에 새 악보를 더한 목록 (원래 악보와 순서는 그대로, 새 악보는 뒤에)
+export const appendSheets = (song, added) => [...effectiveSheets(song), ...added.filter((s) => s.pages?.length)]
+
 // 화면에 보여 줄 Key 비교 문장 (일치하거나 비교할 것이 없으면 '')
 export function keyStateText({ keyState, key, sheet }) {
   if (keyState === 'mismatch') return `이번 Key는 ${key}, 등록 악보는 ${sheet.key}입니다`

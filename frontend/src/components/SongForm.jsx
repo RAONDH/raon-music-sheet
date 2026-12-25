@@ -2,26 +2,62 @@ import { useState } from 'react'
 import SheetEditor from './SheetEditor'
 import SongMetaFields, { ThemePicker } from './SongMetaFields'
 import { EMPTY_META, customThemes } from '../utils/songMeta'
+import { findSameSongs } from '../utils/songSort'
+import { effectiveSheets, sheetName } from '../utils/sheets'
 
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B',
                'Cm', 'C#m', 'Dm', 'D#m', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'A#m', 'Bm']
 
 const EMPTY = { title: '', artist: '', key: '', bpm: '', capo: 0, youtubeUrl: '', mrUrl: '', sheets: [], structure: '', notes: '', ...EMPTY_META }
 
-export default function SongForm({ onCreate, songs = [], team = null }) {
+export default function SongForm({ onCreate, onAddSheets, songs = [], team = null }) {
   const [form, setForm] = useState(EMPTY)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [metaOpen, setMetaOpen] = useState(false)
+  const [same, setSame] = useState([]) // 저장하려는 곡과 같은, 이미 있는 곡들 (있으면 어떻게 할지 묻는다)
+  const [done, setDone] = useState('')
+  const newSheets = form.sheets.filter((s) => s.pages.length)
 
   function handleChange(e) {
     const { name, value } = e.target
     setForm((prev) => ({ ...prev, [name]: value }))
+    setDone('')
+    if (name === 'title' || name === 'artist') setSame([])
   }
 
-  async function handleSubmit(e) {
+  function resetForm() {
+    setForm(EMPTY)
+    setExpanded(false)
+    setMetaOpen(false)
+    setSame([])
+  }
+
+  function handleSubmit(e) {
     e.preventDefault()
+    setDone('')
+    const found = findSameSongs(songs, form)
+    if (found.length) { setSame(found); setError(''); return }
+    save()
+  }
+
+  // 이미 있는 곡에 악보만 더한다
+  async function addToExisting(song) {
+    setError('')
+    setSubmitting(true)
+    try {
+      await onAddSheets(song._id, newSheets)
+      setDone(`‘${song.title}’에 악보 ${newSheets.length}개를 더했습니다`)
+      resetForm()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function save() {
     setError('')
     setSubmitting(true)
     try {
@@ -30,9 +66,7 @@ export default function SongForm({ onCreate, songs = [], team = null }) {
       payload.capo = Number(payload.capo) || 0
       payload.durationMin = Number(payload.durationMin) || 0
       await onCreate(payload)
-      setForm(EMPTY)
-      setExpanded(false)
-      setMetaOpen(false)
+      resetForm()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -146,10 +180,38 @@ export default function SongForm({ onCreate, songs = [], team = null }) {
         </div>
       )}
 
+      {same.length > 0 && (
+        <div className="same-song" role="alert">
+          <b>이미 있는 곡입니다</b>
+          <p>{newSheets.length
+            ? '새로 넣은 악보를 있는 곡에 더하면 곡이 두 개로 나뉘지 않습니다. 악보만 더해지고, 위에 적은 다른 내용은 저장되지 않습니다.'
+            : '다른 Key나 밴드용 악보라면, 위 ‘링크·악보 펼치기’에서 악보를 넣은 뒤 있는 곡에 더할 수 있습니다.'}</p>
+          <ul>
+            {same.slice(0, 5).map((s) => (
+              <li key={s._id}>
+                <span>
+                  <strong>{s.title}</strong>{s.artist && ` — ${s.artist}`}
+                  <small>{[s.key && `Key ${s.key}`, effectiveSheets(s).map(sheetName).join(', ') || '악보 없음'].filter(Boolean).join(' · ')}</small>
+                </span>
+                {newSheets.length > 0 && (
+                  <button type="button" disabled={submitting} onClick={() => addToExisting(s)}>이 곡에 악보로 추가</button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {same.length > 5 && <p>같은 곡이 {same.length - 5}개 더 있습니다.</p>}
+          <span className="same-song-actions">
+            <button type="button" className="secondary" disabled={submitting} onClick={save}>그래도 새 곡으로 만들기</button>
+            <button type="button" className="secondary" disabled={submitting} onClick={() => setSame([])}>취소</button>
+          </span>
+        </div>
+      )}
+
       <button type="submit" disabled={submitting}>
         {submitting ? '저장 중...' : '곡 저장'}
       </button>
 
+      {done && <p className="same-song-done" role="status">✓ {done}</p>}
       {error ? <p className="error-text">{error}</p> : null}
     </form>
   )

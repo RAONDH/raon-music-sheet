@@ -414,6 +414,25 @@ input::placeholder, textarea::placeholder { color: var(--ink-3); }
 .sheet-badge { background: var(--surface-2); color: var(--ink-2); }
 .sheet-badge.sheet-match, .sheet-badge.sheet-nokey { background: var(--brand-soft); color: var(--brand); }
 .sheet-badge.sheet-mismatch { background: #fef3c7; color: #92400e; }
+.sheet-badge-btn { border: 1px solid currentColor; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; min-height: 28px; padding: 3px 10px; }
+.sheet-pick, .sheet-undo { margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); font-size: 13px; cursor: default; }
+.sheet-pick { display: grid; gap: 8px; }
+.sheet-pick small { color: var(--ink-3); }
+.sheet-pick-list, .sheet-label-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sheet-pick-list button, .sheet-label-presets button { font-size: 13px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); }
+.sheet-pick-list button.is-on, .sheet-label-presets button.is-on { background: var(--brand-soft); color: var(--brand); border-color: var(--brand); }
+.sheet-label-presets { font-size: 13px; }
+.sheet-undo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sheet-undo span { flex: 1; min-width: 110px; }
+.sheet-undo button { font-size: 12px; padding: 5px 10px; min-height: 34px; }
+.same-song { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #f0c36d; border-radius: 12px; background: #fffbeb; color: #1f2937; font-size: 14px; }
+.same-song p { margin: 0; font-size: 13px; }
+.same-song ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.same-song li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.same-song small { display: block; color: #6b7280; }
+.same-song button { font-size: 13px; padding: 7px 12px; }
+.same-song-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.same-song-done { margin: 0; color: var(--brand); font-size: 13px; }
 .sheet-badge.sheet-none { background: #fdf0ef; color: var(--danger); }
 .key-explain { font-size: 12px; }
 .key-preview { font-size: 12px; padding: 6px 8px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); }

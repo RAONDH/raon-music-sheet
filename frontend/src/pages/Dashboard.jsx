@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useAuth } from '../context/useAuth'
 import LibraryPanel from '../components/LibraryPanel'
-import { getSongs, createSong, deleteSong, updateSong, setFavorite, renameTheme } from '../api/songs'
+import { getSongs, getSongById, createSong, deleteSong, updateSong, setFavorite, renameTheme } from '../api/songs'
 import {
   getSetlists,
   createSetlist,
@@ -25,6 +25,7 @@ import {
 } from '../api/setlists'
 import { changePasswordRequest } from '../api/auth'
 import { getMyTeams } from '../api/teams'
+import { appendSheets } from '../utils/sheets'
 import SongForm from '../components/SongForm'
 import SetlistForm from '../components/SetlistForm'
 import SongList from '../components/SongList'
@@ -132,6 +133,12 @@ export default function Dashboard() {
   useEffect(() => { if (!mustChangePassword) loadData() }, [loadData, mustChangePassword])
 
   async function handleCreateSong(payload) { await createSong({ ...payload, team: workspace || null }); await loadData() }
+  // 이미 있는 곡에 악보만 더한다. 그 사이 다른 팀원이 고친 악보가 지워지지 않게 최신 곡을 다시 읽어 붙인다
+  async function handleAddSheets(songId, sheets) {
+    const song = await getSongById(songId)
+    await updateSong(songId, { sheets: appendSheets(song, sheets) })
+    await loadData()
+  }
   async function handleCreateSetlist(payload) { await createSetlist({ ...payload, team: workspace || null }); await loadData() }
   // 콘티를 고칠 때는 화면이 보고 있던 판 번호를 함께 보낸다.
   // 그 사이 다른 사람이 고쳤으면(409) 최신 내용을 다시 불러오고, 무엇이 바뀌었는지 담아 알린다 (내 변경으로 덮어쓰지 않음)
@@ -339,7 +346,7 @@ export default function Dashboard() {
           {tab === 0 && (
             <>
               <LibraryPanel songs={songs} workspace={workspace || ''} workspaceLabel={currentTeam ? currentTeam.name : '내 개인 공간'} onCopied={loadData} />
-              <SongForm onCreate={handleCreateSong} songs={songs} team={workspace || null} />
+              <SongForm onCreate={handleCreateSong} onAddSheets={handleAddSheets} songs={songs} team={workspace || null} />
               <SongList
                 songs={songs}
                 setlists={setlists}
